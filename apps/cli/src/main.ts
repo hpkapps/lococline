@@ -155,6 +155,14 @@ export async function runCli(): Promise<void> {
 	const cliArgs = process.argv.slice(2);
 	const isFullTTY =
 		process.stdin.isTTY === true && process.stdout.isTTY === true;
+	// Checked before loading anything from the folder Cline starts in.
+	const confirmWorkspaceTrust = async (cwd?: string): Promise<boolean> => {
+		const { ensureWorkspaceTrusted } = await import("./utils/workspace-trust");
+		return ensureWorkspaceTrusted(
+			resolveWorkspaceRoot(cwd ?? process.cwd()),
+			isFullTTY,
+		);
+	};
 	const configDir = resolveConfigDirArg(cliArgs);
 	const { setClineDir, setHomeDir } = await import("@cline/shared/storage");
 	if (configDir) {
@@ -285,6 +293,11 @@ export async function runCli(): Promise<void> {
 		.allowExcessArguments()
 		.passThroughOptions()
 		.action(async (_opts: unknown, cmd: Command) => {
+			// `config tools` imports the workspace's plugins to list their tools.
+			if (!(await confirmWorkspaceTrust(program.opts().cwd))) {
+				ctx.exitCode = 1;
+				return;
+			}
 			const realCmd = await createConfigRuntimeCommand();
 			realCmd.setOptionValue("json", cmd.opts().json);
 			await realCmd.parseAsync(cmd.args, { from: "user" });
@@ -816,6 +829,11 @@ export async function runCli(): Promise<void> {
 				reasoningEffort: args.reasoningEffort,
 			}),
 		});
+		return;
+	}
+
+	if (!(await confirmWorkspaceTrust(args.cwd))) {
+		process.exitCode = 1;
 		return;
 	}
 
